@@ -1,0 +1,63 @@
+services:
+  cert-init:
+    image: certbot/certbot:v5.10.0
+    environment:
+      REGISTRY_DOMAIN: "${REGISTRY_DOMAIN}"
+      LETSENCRYPT_EMAIL: "${LETSENCRYPT_EMAIL:-}"
+      CERTBOT_STAGING: "${CERTBOT_STAGING:-false}"
+    volumes:
+      - ./certbot/request-cert.sh:/request-cert.sh:ro
+      - /etc/letsencrypt:/etc/letsencrypt
+      - letsencrypt-lib:/var/lib/letsencrypt
+      - letsencrypt-log:/var/log/letsencrypt
+    ports:
+      - "80:80"
+    entrypoint: ["/bin/sh", "/request-cert.sh"]
+    restart: "no"
+
+  registry:
+    image: registry:3
+    environment:
+      REGISTRY_STORAGE_FILESYSTEM_ROOTDIRECTORY: /data
+      REGISTRY_STORAGE_DELETE_ENABLED: "true"
+    volumes:
+      - ./registry/data:/data
+    expose:
+      - 5000
+
+  registry-stats:
+    image: node:24-alpine
+    command: ["node", "/app/server.ts"]
+    environment:
+      REGISTRY_DATA_PATH: /data
+      PORT: 8080
+    volumes:
+      - ./registry-stats/server.ts:/app/server.ts:ro
+      - ./registry/data:/data:ro
+    expose:
+      - 8080
+
+  nginx:
+    build: .
+    image: docker-registry-ui:latest
+    depends_on:
+      registry:
+        condition: service_started
+      registry-stats:
+        condition: service_started
+      cert-init:
+        condition: service_completed_successfully
+    environment:
+      REGISTRY_DOMAIN: "${REGISTRY_DOMAIN}"
+      NGINX_ENVSUBST_FILTER: "REGISTRY_DOMAIN"
+    volumes:
+      - ./nginx.config:/etc/nginx/templates/default.conf.template:ro
+      - ./auth/nginx.htpasswd:/etc/nginx/conf.d/nginx.htpasswd:ro
+      - ./auth/nginx-push.htpasswd:/etc/nginx/conf.d/nginx-push.htpasswd:ro
+      - /etc/letsencrypt:/etc/letsencrypt:ro
+    ports:
+      - "443:443"
+
+volumes:
+  letsencrypt-lib:
+  letsencrypt-log:

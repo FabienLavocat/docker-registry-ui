@@ -1,0 +1,8 @@
+.git
+node_modules
+dist
+registry/data
+*.log
+.DS_Store
+.stitch
+auth/*.htpasswd

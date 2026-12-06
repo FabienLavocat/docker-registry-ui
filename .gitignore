@@ -1,0 +1,11 @@
+node_modules
+dist
+.env
+.env.*
+!.env.example
+.DS_Store
+registry/data
+registry/registry.password
+auth/*.htpasswd
+.stitch
+*.tsbuildinfo
