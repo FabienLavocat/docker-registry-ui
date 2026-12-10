@@ -120,7 +120,7 @@ vite.config.ts                 Vite dev proxy and Vitest configuration
 
 For local development:
 
-- Node.js 24 or a current Node.js version compatible with Vite
+- Node.js 26 or a current Node.js version compatible with Vite
 - npm
 
 For production deployment:
@@ -372,7 +372,7 @@ Environment variables:
 - `PORT` — HTTP listen port, default `8080`
 - `CACHE_TTL_MS` — scan cache lifetime, default `60000`
 
-The service runs directly from TypeScript using Node.js 24 native type stripping; no compilation step is required inside the container.
+The service runs directly from TypeScript using Node.js 26 native type stripping; no compilation step is required inside the container.
 
 ### Vite development proxy
 
