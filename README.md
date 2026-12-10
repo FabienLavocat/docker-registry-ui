@@ -294,6 +294,26 @@ docker build -t docker-registry-ui:verification .
 
 The current test suite covers formatting utilities, login behavior, stats cards, catalog interactions, manifest inspection, copy actions, deletion confirmation, deletion errors, and registry health-check behavior.
 
+## GitHub Actions and Docker Hub publishing
+
+The `Build and Test` workflow runs unit tests, builds the frontend, validates shell scripts and Docker Compose configuration, and builds the production image on pushes, pull requests, manual runs, and published GitHub releases.
+
+When a final GitHub release is published, the workflow additionally publishes the production image to Docker Hub after the build/test job succeeds. GitHub prereleases are skipped and do not publish or update Docker Hub tags. Publishing uses the Docker image tags derived from a semantic-version release tag. For example, release tag `v1.2.3` publishes:
+
+```text
+<repository>:1.2.3
+<repository>:1.2
+<repository>:1
+<repository>:latest
+```
+
+Configure these values in the GitHub repository before publishing a release:
+
+- Secret `DOCKERHUB_USERNAME` — Docker Hub username or access-token username
+- Secret `DOCKERHUB_TOKEN` — Docker Hub access token with write permission; do not use an account password
+
+The Docker Hub image repository is derived as `<DOCKERHUB_USERNAME>/docker-registry-ui`. The release tag should use semantic versioning with a leading `v`, such as `v1.2.3`.
+
 ## Authentication model and limitations
 
 The current production configuration uses nginx basic authentication over HTTPS. Authorization is method-aware:
