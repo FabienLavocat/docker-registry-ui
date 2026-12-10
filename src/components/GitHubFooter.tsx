@@ -2,7 +2,7 @@ export function GitHubFooter() {
   return (
     <footer className="github-footer">
       <a
-        href="https://github.com/fabien-projects/docker-registry-ui"
+        href="https://github.com/FabienLavocat/docker-registry-ui"
         target="_blank"
         rel="noreferrer"
         aria-label="Open the Docker Registry UI GitHub repository"

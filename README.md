@@ -168,7 +168,7 @@ The Vite server proxies both `/v2` and `/registry-meta` to `VITE_DEV_REGISTRY_OR
 Clone the repository on the Docker host and enter the project directory:
 
 ```bash
-git clone https://github.com/fabien-projects/docker-registry-ui.git
+git clone https://github.com/FabienLavocat/docker-registry-ui.git
 cd docker-registry-ui
 ```
 

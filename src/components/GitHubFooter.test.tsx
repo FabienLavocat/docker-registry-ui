@@ -7,7 +7,7 @@ describe('GitHubFooter', () => {
     render(<GitHubFooter />);
 
     const link = screen.getByRole('link', { name: /docker registry ui github repository/i });
-    expect(link).toHaveAttribute('href', 'https://github.com/fabien-projects/docker-registry-ui');
+    expect(link).toHaveAttribute('href', 'https://github.com/FabienLavocat/docker-registry-ui');
     expect(link).toHaveAttribute('target', '_blank');
     expect(link).toHaveAttribute('rel', 'noreferrer');
   });
