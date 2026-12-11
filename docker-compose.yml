@@ -1,6 +1,6 @@
 services:
   cert-init:
-    image: certbot/certbot:v5.10.0
+    image: certbot/certbot:v5.11.0
     environment:
       REGISTRY_DOMAIN: "${REGISTRY_DOMAIN}"
       LETSENCRYPT_EMAIL: "${LETSENCRYPT_EMAIL:-}"
