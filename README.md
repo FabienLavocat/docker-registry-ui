@@ -77,7 +77,7 @@ Deleting a manifest does not necessarily reclaim blob storage immediately. Unref
 ```text
 Browser / Docker client
         |
-        | HTTPS 443
+        | HTTPS (host port REGISTRY_HTTPS_PORT, default 443)
         v
 +------------------- nginx -------------------+
 | serves React static assets                  |
@@ -129,7 +129,7 @@ For production deployment:
 - Docker Compose
 - A public DNS name pointing at the Docker host
 - Inbound TCP port 80 available during certificate issuance/renewal
-- Inbound TCP port 443 available for the registry
+- Inbound TCP port 443 available for the registry, or the configured `REGISTRY_HTTPS_PORT`
 - A Let's Encrypt account email address
 
 Certificates are requested by the `cert-init` service using the official `certbot/certbot` image. They are stored on the Docker host under `/etc/letsencrypt/live/<domain>/` and mounted read-only by nginx.
@@ -182,6 +182,7 @@ The script asks for:
 
 - The public registry domain
 - The Let's Encrypt email address
+- The host-facing HTTPS port, defaulting to `443`
 - A password for the read-only user
 - A password for the push/delete user
 
@@ -189,7 +190,7 @@ It then:
 
 1. Validates the input
 2. Creates bcrypt htpasswd files under `auth/`
-3. Writes `REGISTRY_DOMAIN`, `LETSENCRYPT_EMAIL`, and related values to `.env`
+3. Writes `REGISTRY_DOMAIN`, `LETSENCRYPT_EMAIL`, `REGISTRY_HTTPS_PORT`, and related values to `.env`
 4. Runs `docker compose up -d --build` with the correct environment
 
 By default the usernames are `readonly` and `publisher`. They can be changed before running the script:
@@ -211,7 +212,36 @@ The push user is intentionally present in both files. nginx requires write reque
 
 `REGISTRY_DOMAIN` is used both in the certificate request and in the nginx server name/certificate paths. `CERTBOT_STAGING=true` uses Let's Encrypt's staging environment, whose certificates are not publicly trusted; use it only while testing issuance.
 
-The domain must already resolve to the Docker host. Inbound TCP port 80 must be reachable from the internet while `cert-init` runs because Certbot uses the standalone HTTP-01 challenge solver. The `cert-init` container binds port 80 only temporarily and exits after issuance or renewal checking. nginx itself exposes only port 443.
+The domain must already resolve to the Docker host. Inbound TCP port 80 must be reachable from the internet while `cert-init` runs because Certbot uses the standalone HTTP-01 challenge solver. The `cert-init` container binds port 80 only temporarily and exits after issuance or renewal checking. By default, nginx exposes host port 443 and forwards it to container port 443.
+
+### Custom HTTPS port
+
+`REGISTRY_HTTPS_PORT` controls the host-facing HTTPS port. The nginx container continues to listen internally on port 443; only the published host port changes. For example:
+
+```bash
+REGISTRY_HTTPS_PORT=8443 ./setup.sh
+```
+
+For an existing deployment, add or update the value in `.env`:
+
+```bash
+REGISTRY_HTTPS_PORT=8443
+```
+
+Then recreate services or run the update script:
+
+```bash
+./update.sh
+```
+
+The endpoint and Docker client references must include the non-default port:
+
+```bash
+docker login registry.example.com:8443
+docker pull registry.example.com:8443/nginx:alpine
+```
+
+Port 80 is reserved for Certbot HTTP-01 issuance and renewal and cannot be used as `REGISTRY_HTTPS_PORT` in this Compose deployment.
 
 If you do not use `setup.sh`, create equivalent htpasswd files and configure `.env` manually before running:
 
@@ -251,6 +281,16 @@ docker compose restart nginx
 ```
 
 This can be scheduled from the host with cron or another scheduler. Renewal is not yet fully automatic inside the compose stack.
+
+### Updating an existing deployment
+
+Use the update script on the Docker host:
+
+```bash
+./update.sh
+```
+
+The script fast-forwards the Git checkout, pulls external service images, checks certificate renewal, rebuilds and recreates services, restarts nginx, and validates the resulting containers and HTTPS endpoint. It reads `REGISTRY_HTTPS_PORT` from `.env`, verifies that nginx publishes that host port, and checks the corresponding HTTPS URL. `.env`, authentication files, and registry data are not modified.
 
 Docker clients can then use the registry normally:
 
@@ -379,8 +419,9 @@ Environment variables:
 - `REGISTRY_DOMAIN` — public registry domain; used by both Certbot and nginx
 - `LETSENCRYPT_EMAIL` — Let's Encrypt account email, required for initial issuance
 - `CERTBOT_STAGING` — set to `true` to use the untrusted Let's Encrypt staging environment
+- `REGISTRY_HTTPS_PORT` — host-facing HTTPS port published by nginx; defaults to `443`
 
-The certificate container uses the pinned official `certbot/certbot:v5.10.0` image. Certificates, ACME account data, and renewal configuration are written into the host's `/etc/letsencrypt` directory. Certbot work state is stored in the `letsencrypt-lib` named volume and logs in `letsencrypt-log`.
+The certificate container uses the pinned official `certbot/certbot:v5.11.0` image. Certificates, ACME account data, and renewal configuration are written into the host's `/etc/letsencrypt` directory. Certbot work state is stored in the `letsencrypt-lib` named volume and logs in `letsencrypt-log`.
 
 `nginx.config` is mounted as `/etc/nginx/templates/default.conf.template`. The official nginx entrypoint substitutes only `REGISTRY_DOMAIN` because `NGINX_ENVSUBST_FILTER` is set to `REGISTRY_DOMAIN`. The rendered configuration is written to `/etc/nginx/conf.d/default.conf` when the nginx container starts.
 

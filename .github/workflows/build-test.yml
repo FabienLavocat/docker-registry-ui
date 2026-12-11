@@ -40,7 +40,7 @@ jobs:
         run: npm run build
 
       - name: Validate shell scripts
-        run: bash -n setup.sh certbot/request-cert.sh
+        run: bash -n setup.sh update.sh certbot/request-cert.sh
 
       - name: Validate Docker Compose configuration
         run: docker compose config

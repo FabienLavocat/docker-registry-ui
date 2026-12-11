@@ -53,6 +53,15 @@ env_value() {
   ' .env 2>/dev/null
 }
 
+trim() {
+  printf '%s' "$1" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//'
+}
+
+validate_https_port() {
+  local port="$1"
+  [[ "$port" =~ ^[0-9]{1,5}$ ]] && (( 10#$port >= 1 && 10#$port <= 65535 && 10#$port != 80 ))
+}
+
 require_running_service() {
   local service="$1"
   local container=""
@@ -78,11 +87,17 @@ git remote get-url origin >/dev/null 2>&1 || error "Git remote 'origin' is requi
 [[ -f auth/nginx-push.htpasswd ]] || error 'auth/nginx-push.htpasswd is missing; run setup.sh before updating'
 [[ -d registry/data ]] || error 'registry/data is missing; run setup.sh before updating'
 
+https_port="$(trim "$(env_value REGISTRY_HTTPS_PORT)")"
+[[ -n "$https_port" ]] || https_port='443'
+validate_https_port "$https_port" || error "invalid REGISTRY_HTTPS_PORT '$https_port' in .env; use TCP port 1-65535 except 80"
+https_port=$((10#$https_port))
+
 branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
 [[ -n "$branch" ]] || error 'cannot update from a detached HEAD; check out a branch first'
 
 info 'Docker Registry update'
 info "Branch: $branch"
+info "HTTPS port: $https_port"
 info 'Protected state such as .env, auth files, and registry data will not be modified.'
 info 'Certificates are only updated by Certbot when renewal is due.'
 info ''
@@ -146,11 +161,21 @@ cert_exit_code="$(docker inspect -f '{{.State.ExitCode}}' "$cert_container" 2>/d
 info ''
 docker compose ps --all
 
-domain="$(env_value REGISTRY_DOMAIN)"
+nginx_published_endpoint="$(docker compose port nginx 443 2>/dev/null | head -n 1 || true)"
+nginx_published_endpoint="$(trim "$nginx_published_endpoint")"
+nginx_published_port="${nginx_published_endpoint##*:}"
+[[ "$nginx_published_port" == "$https_port" ]] || error "nginx publishes host port '$nginx_published_port', but REGISTRY_HTTPS_PORT is '$https_port'"
+
+domain="$(trim "$(env_value REGISTRY_DOMAIN)")"
 if [[ -n "$domain" ]]; then
+  registry_origin="https://$domain"
+  if (( https_port != 443 )); then
+    registry_origin="$registry_origin:$https_port"
+  fi
+
   info ''
-  info "Checking HTTPS endpoint https://$domain/v2/ ..."
-  if http_status="$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20 "https://$domain/v2/" 2>/dev/null)"; then
+  info "Checking HTTPS endpoint $registry_origin/v2/ ..."
+  if http_status="$(curl -sS -o /dev/null -w '%{http_code}' --connect-timeout 10 --max-time 20 "$registry_origin/v2/" 2>/dev/null)"; then
     if [[ "$http_status" == '401' ]]; then
       info 'HTTPS endpoint is reachable and correctly requires authentication.'
     else

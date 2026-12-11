@@ -7,6 +7,7 @@ HTPASSWD_IMAGE="${HTPASSWD_IMAGE:-httpd:2.4.71-alpine}"
 READ_USER="${REGISTRY_READ_USER:-readonly}"
 PUSH_USER="${REGISTRY_PUSH_USER:-publisher}"
 MIN_PASSWORD_LENGTH="${MIN_PASSWORD_LENGTH:-12}"
+DEFAULT_HTTPS_PORT="${REGISTRY_HTTPS_PORT:-443}"
 PASSWORD_VALUE=""
 
 error() {
@@ -32,6 +33,11 @@ validate_email() {
   local email="$1"
   local pattern='^[^[:space:]@]+@[^[:space:]@]+\.[^[:space:]@]+$'
   [[ "$email" =~ $pattern ]]
+}
+
+validate_https_port() {
+  local port="$1"
+  [[ "$port" =~ ^[0-9]{1,5}$ ]] && (( 10#$port >= 1 && 10#$port <= 65535 && 10#$port != 80 ))
 }
 
 password_bytes() {
@@ -110,6 +116,7 @@ validate_username "$READ_USER" || error "invalid read username '$READ_USER'; use
 validate_username "$PUSH_USER" || error "invalid push username '$PUSH_USER'; use letters, numbers, dot, underscore, or dash"
 [[ "$READ_USER" != "$PUSH_USER" ]] || error 'read and push usernames must be different'
 [[ "$MIN_PASSWORD_LENGTH" =~ ^[0-9]+$ ]] || error 'MIN_PASSWORD_LENGTH must be numeric'
+validate_https_port "$DEFAULT_HTTPS_PORT" || error "invalid REGISTRY_HTTPS_PORT '$DEFAULT_HTTPS_PORT'; use TCP port 1-65535 except 80"
 
 printf 'Docker Registry setup\n'
 printf 'Read username:  %s\n' "$READ_USER"
@@ -133,6 +140,17 @@ while true; do
   fi
   printf 'Enter a valid email address.\n' >&2
 done
+
+while true; do
+  read -r -p "HTTPS port [$DEFAULT_HTTPS_PORT]: " https_port
+  https_port="$(trim "$https_port")"
+  [[ -n "$https_port" ]] || https_port="$DEFAULT_HTTPS_PORT"
+  if validate_https_port "$https_port"; then
+    break
+  fi
+  printf 'Enter a TCP port from 1 through 65535. Port 80 is reserved for certificate issuance and renewal.\n' >&2
+done
+https_port=$((10#$https_port))
 
 read_password_twice "password for read-only user '$READ_USER'"
 READ_PASSWORD="$PASSWORD_VALUE"
@@ -159,19 +177,25 @@ write_htpasswd_entry "$PUSH_USER" "$PUSH_PASSWORD" > auth/nginx-push.htpasswd
 chmod 644 auth/nginx.htpasswd auth/nginx-push.htpasswd
 unset READ_PASSWORD PUSH_PASSWORD
 
+registry_origin="https://$domain"
+if (( https_port != 443 )); then
+  registry_origin="$registry_origin:$https_port"
+fi
+
 printf 'Writing environment configuration to .env...\n'
 upsert_env REGISTRY_DOMAIN "$domain"
 upsert_env LETSENCRYPT_EMAIL "$email"
-upsert_env VITE_DEV_REGISTRY_ORIGIN "https://$domain"
+upsert_env REGISTRY_HTTPS_PORT "$https_port"
+upsert_env VITE_DEV_REGISTRY_ORIGIN "$registry_origin"
 if ! grep -q '^CERTBOT_STAGING=' .env 2>/dev/null; then
   upsert_env CERTBOT_STAGING false
 fi
 chmod 600 .env
 
-printf '\nStarting Docker Compose for https://%s\n' "$domain"
+printf '\nStarting Docker Compose for %s\n' "$registry_origin"
 printf 'Certbot requires the domain to resolve here and inbound TCP port 80 to be reachable during issuance.\n\n'
-REGISTRY_DOMAIN="$domain" LETSENCRYPT_EMAIL="$email" docker compose up -d --build
+REGISTRY_DOMAIN="$domain" LETSENCRYPT_EMAIL="$email" REGISTRY_HTTPS_PORT="$https_port" docker compose up -d --build
 
-printf '\nSetup complete. Registry endpoint: https://%s\n' "$domain"
+printf '\nSetup complete. Registry endpoint: %s\n' "$registry_origin"
 printf 'Read-only login: %s\n' "$READ_USER"
 printf 'Push/delete login: %s\n' "$PUSH_USER"

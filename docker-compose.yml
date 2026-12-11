@@ -56,7 +56,7 @@ services:
       - ./auth/nginx-push.htpasswd:/etc/nginx/conf.d/nginx-push.htpasswd:ro
       - /etc/letsencrypt:/etc/letsencrypt:ro
     ports:
-      - "443:443"
+      - "${REGISTRY_HTTPS_PORT:-443}:443"
 
 volumes:
   letsencrypt-lib:
